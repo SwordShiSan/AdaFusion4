@@ -1,0 +1,417 @@
+% Template for ICIP-2026 paper; to be used with:
+%          spconf.sty  - ICASSP/ICIP LaTeX style file, and
+%          IEEEbib.bst - IEEE bibliography style file.
+% --------------------------------------------------------------------------
+\documentclass{article}
+\usepackage{spconf,amsmath,graphicx}
+
+% \usepackage{algorithmic}
+% \usepackage{algorithm}
+% \usepackage{array}
+% %\usepackage[caption=false,font=normalsize,labelfont=sf,textfont=sf]{subfig}
+% \usepackage{textcomp}
+% \usepackage{stfloats}
+% \usepackage{url}
+% \usepackage{verbatim}
+% \usepackage{graphicx}
+% %\usepackage{subfigure}
+% \usepackage{cite}
+% %\usepackage{doi}
+% \usepackage{times}
+% \usepackage{epsfig}
+% \usepackage{amsmath}
+% \usepackage{color}
+% \usepackage{pifont}
+% \usepackage{lipsum}
+% \usepackage{caption}
+% \usepackage{makecell}
+% \usepackage{float}
+% \usepackage{subfigure}
+% \usepackage{overpic}
+% \usepackage{multirow}
+% \usepackage{amssymb}
+% \usepackage{hyperref}
+% \usepackage{utfsym}
+\usepackage{multirow}
+\usepackage{booktabs}
+\usepackage{colortbl}  %彩色表格需要加载的宏包
+\usepackage{xcolor}
+\usepackage{array}   %对表列和表格线的设置需要用到array宏包
+
+
+% Example definitions.
+% --------------------
+\def\x{{\mathbf x}}
+\def\L{{\cal L}}
+
+\def\eg{\textit{e.g.}}
+\def\etc{\textit{etc.}}
+\def\etal{\textit{et al.}}
+\def\ie{\textit{i.e.}}
+\def\st{\textit{s.t.}}
+
+% Title.
+% ------
+\title{AdaFusion: Adaptive Degradation-Aware Infrared and Visible Image Fusion with Cross-Modal Mixture of Experts}
+%
+% Single address.
+% ---------------
+\name{Lihao Lai$^{1}$, Jiangtao Nie$^{1}$, Lei Zhang$^{1}$, Xiaoguang Guo$^{2}$, Sen Peng$^{1}$, Wei Wei$^{1*}$ 
+% \thanks{$^*$Corresponding author: Wei Wei (weiweinwpu@nwpu.edu.cn). This work was supported by the National Natural Science Foundation of China, under Grant No. 62472359.}
+\thanks{$^*$Corresponding author: Wei Wei (weiweinwpu@nwpu.edu.cn). This work was supported in part by the National Natural Science Foundation of China under Grand Grant 62472359, 62372379, in part by the Xi'an's Key Industrial Chain Core Technology Breakthrough Project: AI Core Technology Breakthrough under Grand 24ZDCYJSGG0003.}
+\address{$^{1}$School of Computer Science, Northwestern Polytechnical University, Xian, China
+\\$^{2}$Luoyang Institute of Electro-Optical Equipment, AVIC, Luoyang, China}
+}
+
+% \name{Anonymous Author(s)}
+% \name{}
+% \address{}
+
+% For example:
+% ------------
+%\address{School\\
+%	Department\\
+%	Address}
+%
+% Two addresses (uncomment and modify for two-address case).
+% ----------------------------------------------------------
+% \twoauthors
+%  {A. Author-one, B. Author-two\sthanks{Thanks to XYZ agency for funding.}}
+% 	{School A-B\\
+% 	Department A-B\\
+% 	Address A-B}
+%  {C. Author-three, D. Author-four\sthanks{The fourth author performed the work
+% 	while at ...}}
+% 	{School C-D\\
+% 	Department C-D\\
+% 	Address C-D}
+%
+\begin{document}
+%\ninept
+%
+\maketitle
+%
+\begin{abstract}
+Image fusion integrates complementary information from multiple modalities to achieve accurate scene representation. However, real-world degradations not only corrupt individual modalities but also introduce cross-modal interference, significantly degrading fusion quality. Existing fusion methods typically 1) treat restoration as an independent objective, overlooking its inherently multimodal nature as an intrinsic requirement of fusion; and 2) struggle to generalize across diverse and complex degradation conditions. In this paper, we propose AdaFusion, an adaptive degradation-aware infrared and visible image fusion with cross-modal mixture of experts (MoE). Guided by the multimodal nature, we design a cross-modal restoration strategy that explicitly suppresses degradation-induced cross-modal interference while enhancing beneficial cross-modal guidance. In addition, a frequency-aware MoE mechanism is incorporated to enable dynamic adaptation to diverse degradation patterns. Extensive experiments on multiple benchmarks demonstrate that AdaFusion outperforms state-of-the-art (SOTA) methods in both fusion quality and degradation adaptation, while exhibiting strong robustness and generalizability.
+
+\end{abstract}
+%
+\begin{keywords}
+Degradation Aware, Image Fusion, Cross-Modal restoration strategy, Mixture of Experts.
+\end{keywords}
+%
+
+\section{Introduction}
+\label{sec:intro}
+
+% Image fusion aims to integrate information from multiple modalities into a single fused image, enabling a more comprehensive and accurate scene representation. Among various fusion tasks, infrared and visible image fusion (IVIF) has attracted significant attention in recent years \cite{kang2023restorable}. The infrared modality highlights thermal targets and salient structures, but lacks fine-grained texture details. In contrast, the visible modality preserves rich texture and color information while being sensitive to environmental factors such as illumination variations and occlusions. Taking advantage of the complementary characteristics of infrared and visible images, IVIF effectively alleviates the inherent limitations of individual modalities and produces information-rich fused representations. As a result, IVIF substantially improves visual scene understanding and has been widely applied in military operations, autonomous driving, and intelligent surveillance.
+
+Image fusion integrates complementary information from multiple modalities to produce a single fused image for more comprehensive scene representation. Among various fusion tasks, infrared and visible image fusion (IVIF) has received increasing attention in recent years \cite{kang2023restorable}. Infrared images highlight thermal targets but lack fine textures, whereas visible images provide rich texture and color information while being sensitive to environmental conditions such as illumination. By leveraging their complementary characteristics, IVIF mitigates modality-specific limitations and yields information-rich representations, benefiting applications such as autonomous driving and intelligent surveillance.
+
+\begin{figure}[!t]
+	\centering
+	\includegraphics[width=0.5\textwidth]{FirstCompare.pdf}
+	\caption{Our method shows better visual quality and reduced degradation effects compared with the SOTA methods Text-IF \cite{yi2024text} and ControlFusion \cite{tang2025controlfusion}.}
+	\label{Fig:FirstCompare}
+\end{figure}
+
+% 在过去的十几年里,有许多融合方法被提出. 传统方法基于数学技术例如尺度变换[1],稀疏表示[2]等实现图像融合. 基于深度学习的方法目前成为主流, 从架构上分大致可以分为基于自编码器[3],基于CNN[4],基于GAN[5]和基于Transformer[6]的方法. 最近有工作在探索基于Diffusion[7]融合方法. 一些方法在干净的图像上实现了不错的融合效果. 然而,真实环境中传感器往往受到自身设备(e.g., voltage fluctuations, sensor noise)或环境退化(e.g., low-light, overexposure and bad weather)的干扰,其红外和可见光成像质量受到不同程度的影响.这些方法在退化环境中往往表现不佳. 
+Over the past decades, a wide range of image fusion methods have been proposed. Traditional approaches mainly rely on mathematical techniques, such as multi-scale transforms \cite{chen2020infrared} and sparse representation \cite{wei2015hyperspectral}, to achieve effective fusion. In recent years, deep learning–based methods have become dominant and can be broadly categorized into autoencoder-based \cite{li2018densefuse}, CNN-based \cite{zhang2020ifcnn}, GAN-based \cite{ma2019fusiongan}, and Transformer-based \cite{wang2022swinfuse} frameworks. More recently, diffusion-based fusion methods have also been explored \cite{tang2025mask}. Many of these approaches achieve promising fusion results on clean images. 
+% However, real-world sensors are often affected by device-related degradations (e.g., voltage fluctuations and sensor noise) or environmental factors (e.g., low-light conditions, overexposure, and adverse weather), leading to varying degrees of quality degradation in infrared and visible images. Consequently, these methods often exhibit limited performance in degraded real-world scenarios.
+However, device imperfections (e.g., voltage fluctuations) or adverse environments (e.g., low light) often degrade infrared and visible images in real-world sensing, causing existing methods to perform poorly under degraded conditions.
+% 最近,研究人员逐步意识到退化因素的干扰并着手设计具备退化感知能力的融合方法. 两阶段先恢复后融合是一个简单的方式. 端到端的框架则简化这种过程. PIAFusion[7]和DIVFusion[8]将退化因素例如光照引入融合过程. ReCoNet[9]在融合前引入校正模块缓解图像几何失真. TG-ECNet[10]引入任务门控机制和两阶段策略实现模态恢复. 面对多种退化,Text-IF[11]引入退化文本描述调控融合特征恢复. ControlFusion[12]进一步引入视觉提示来对齐文本提高了真实环境IVIF部署灵活性.尽管这些方法尝试集成恢复和融合,但它们很大程度上以模态恢复为中心,忽略了作为融合的内在要求的恢复天然应该考虑的多模态特性,导致次优融合性能.
+
+Recently, increasing attention has been paid to the impact of degradations, motivating the development of degradation-aware image fusion methods. A straightforward solution is a two-stage paradigm that performs restoration followed by fusion, while end-to-end frameworks aim to simplify this process. PIAFusion \cite{tang2022piafusion} %and DIVFusion \cite{tang2023divfusion} 
+explicitly incorporate degradation factors such as illumination into the fusion process. ReCoNet \cite{huang2022reconet} introduces a correction module prior to fusion to alleviate geometric distortions. TG-ECNet \cite{sun2025task} employs a task-gating mechanism together with a two-stage strategy for modality restoration. To handle diverse degradations, Text-IF \cite{yi2024text} leverages degradation-related textual descriptions to regulate fusion feature restoration, and ControlFusion \cite{tang2025controlfusion} further incorporates visual prompts to align textual guidance, improving the flexibility of IVIF deployment in real-world scenarios. 
+
+\begin{figure}[!t]
+	\centering
+	\includegraphics[width=0.46\textwidth]{Multimodal-Nature.pdf}
+	\caption{Illustration of multimodal nature in spatial and frequency domains under degradation (using Text-IF \cite{yi2024text}).}
+	\label{Fig:Multimodal-Nature}
+\end{figure}
+
+However, despite these efforts to integrate restoration and fusion, most existing methods remain largely modality-centric (visible, infrared, or fused modality) rather than cross-modal, treating restoration as an isolated process and overlooking its inherently multimodal nature in fusion process. This multimodal nature originates from the inherent properties of multimodal scenes. As illustrated in Fig.~\ref{Fig:Multimodal-Nature}, across both the spatial and frequency domains, degradation in one modality not only corrupts its own representation but may also introduce cross-modal interference, thereby misleading downstream fusion (blue box). Conversely, complementary cues from the paired modality can disambiguate corrupted observations and help recover representations that benefit both modalities (green box). Therefore, restoration in fusion should not be merely regarded as isolated reconstruction for a single modality. % Instead, it should be aware of the auxiliary and deliberately guided toward features that enhance cross-modal compatibility and ultimately improve fusion outcomes.
+Instead, it should leverage auxiliary information and be guided to learn features that enhance cross-modal compatibility and ultimately improve fusion outcomes.
+
+Based on this insight, we propose an adaptive degradation-aware infrared and visible image fusion framework with cross-modal MoE. On the one hand, motivated by frequency-domain observations of the multimodal nature and the need for flexible degradation modeling, we adopt a frequency-aware MoE mechanism that dynamically and precisely allocates experts to adapt to complex degradation scenarios. On the other hand, we design a cross-modal restoration strategy that integrates restoration into cross-modal fusion process rather than treating it as an independent stage. This strategy explicitly accounts for the multimodal nature of degradation through two complementary repair modes for interference suppression and guidance enhancement. The self-repair mode restores each modality to suppress intrinsic degradations while incorporating auxiliary-modal cues as routing guidance to favor features beneficial for cross-modal fusion. The bidirectional repair mode further leverages cross-modal guidance and bidirectional cross-attention to jointly perform restoration and feature fusion. By tightly coupling the cross-modal restoration strategy with the frequency-aware MoE, AdaFusion forms a unified degradation-aware fusion framework that robustly adapts to complex degradation scenarios.
+
+The main contributions of this work can be summarized as follows: 1) We analyze the multimodal nature of degradation-aware image fusion and provide a new perspective for designing robust fusion frameworks. 2) We propose a cross-modal restoration strategy that is seamlessly embedded in the fusion process to explicitly suppress cross-modal interference and enhance beneficial cross-modal guidance. 3) We tightly couple a frequency-aware MoE with our cross-modal restoration strategy, enabling adaptive expert routing and improving robustness to diverse degradations.
+
+\begin{figure*}[!htbp]
+	\centering
+	\includegraphics[width=\textwidth]{FrameWork.pdf}
+	\caption{The overall framework of our image fusion network. With the progression of fusion, the cross-modal restoration evolves from the self-repair mode to the bidirectional repair mode.}
+	\label{Fig:FrameWork}
+\end{figure*}
+\section{METHOD}
+\label{sec:format}
+\subsection{Overview}
+The proposed framework integrates the cross-modal restoration strategy with the frequency-aware MoE to robustly adapt to complex degradations. As illustrated in Fig.~\ref{Fig:FrameWork}, given a pair of degraded visible image $I^{d}_{vi} \in R^{H\times W\times 3}$ and infrared image $I^{d}_{ir}\in R^{H\times W\times 3}$, the inputs are first processed by patch embedding layer and encoder to extract features. These features are then fed into the bidirectional repair module (BRM) for cross-modal restoration and feature fusion. Finally, the image decoder generates the fused image $I_{f}\in R^{H\times W\times 3}$. As the fusion proceeds, the restoration mode gradually transitions from self-repair mode to bidirectional repair mode. In general, the proposed framework can be formulated as:
+$$
+I_{f}=AdaFusion\left(I^{d}_{vi}, I^{d}_{ir}\right).
+$$
+
+\subsection{Customized Mixture-of-Experts Design}
+
+\textbf{Frequency-Aware MoE.}
+Motivated by frequency observations of multimodal nature, we adopt the frequency-aware MoE with Frequency-Conv and FFT-Experts \cite{zamfir2025complexity} for complex degradations. As shown in Fig.~\ref{Fig:FrameWork}, the routing weight $w_{final}$ is added by the spatial weight $w_{spa}$ (linear projection) and the auxiliary weight $w_{aux}$ (frequency-conv) to improve degradation-aware routing accuracy. Top-$k$ strategy is employed to select $i$-th expert $\varepsilon_{i}$ for the input feature $F$:
+$$
+MoE \left(F\right)=\sum_{i \in K} \:w^{i}_{final}\:\cdot\:\varepsilon_{i}\left(F\right).
+$$
+
+\noindent\textbf{MoE-Attention Mechanism.} 
+This mechanism is to better capture degradation-aware attention relationships by replacing conventional self-attention, as illustrated in Fig.~\ref{Fig:FrameWork}.  Specifically, a multi-expert MoE generates degradation-specific query $q=MoE\left( F \right)$, while an extra expert produces generalized representations serving as the $\{k,v\}=\varepsilon \left( F \right)$:
+$$
+MoE{-}Attention\left(F\right)=Attention\left(q,k,v\right).
+$$
+In the cross-attention setting, the extra expert is naturally interpreted as an auxiliary-modality expert.
+
+\subsection{Cross-Modal Restoration Strategy}
+Guided by the multimodal nature of image fusion, we design a cross-modal restoration strategy consisting of self-repair and bidirectional repair, where the core idea is to first restore each modality to mitigate intrinsic interference and then exploit cross-modal guidance to facilitate restoration and fusion.
+
+\noindent\textbf{Self-Repair Mode.}
+% The self-repair mode is designed to restore each modality by emphasizing its intrinsic signals, thereby fundamentally alleviating degradation-induced cross-modal interference. As illustrated in Fig.~\ref{Fig:FrameWork}, this mode serves as the encoder of the overall framework and is composed of multiple Transformer blocks built upon the proposed MoE-Attention mechanism to extract multi-scale features $F^i_{vi}$ and $F^i_{ir}$ at different stages. To facilitate subsequent bidirectional repair, auxiliary-modality routing guidance is introduced to emphasize cues beneficial to the paired modality, which is implemented by the Auxiliary Routing Module (ARM) in Fig.~\ref{Fig:FrameWork} as $w^{i}_{aux}=ARM\left(F^i_{vi},F^i_{ir}  \right)$.
+The self-repair mode is designed to restore each modality by emphasizing its intrinsic signals, thereby fundamentally alleviating degradation-induced cross-modal interference. As illustrated in Fig.~\ref{Fig:FrameWork}, this mode serves as the $Encoder$ with MoE-based transformer blocks to extract $i$-th stage feature $F^i_{vi}$ and $F^i_{ir}$:
+$$
+\{F^1_{vi},F^1_{ir},...,F^i_{vi},F^i_{ir}\}=Encoder\left( I^d_{vi},I^d_{ir} \right).
+$$
+To facilitate subsequent bidirectional repair, auxiliary-modality routing guidance is introduced to emphasize cues beneficial to the paired modality, which is implemented by the Auxiliary Routing Module (ARM) as $w^{i}_{aux}=ARM\left(F^i_{vi},F^i_{ir}  \right)$.
+
+\noindent\textbf{Bidirectional Repair Mode.}
+% The bidirectional repair mode aims to leverage auxiliary-modality information to guide restoration while explicitly facilitating multimodal feature fusion. As illustrated in Fig.~\ref{Fig:FrameWork}, the Bidirectional Repair Module (BRM) is primarily implemented via the proposed Cross MoE-Attention, where the $Query$ is derived from the target modality, the $Key$ and $Value$ are obtained from the auxiliary modality. The BRM aggregates cross-modal guidance along the expert dimension and performs restoration through attention-based interactions combined with residual connections. Finally, the restored features from both modalities are concatenated and fused for decoder stage.
+The bidirectional repair mode aims to leverage auxiliary-modality information to guide restoration while facilitating feature fusion. As shown in Fig.~\ref{Fig:FrameWork}, The BRM is a bidirectional restoration process between modalities. 
+% Taking the visible modality as an example, the query is generated as $q=\mathrm{MoE}(F_{vi})$, while the key and value are obtained as $\{k, v\}=\varepsilon(F_{ir})$. 
+% Taking the visible modality as an example, $q=MoE\left(F_{vi}\right)$ and  $\{k,v\}=\varepsilon \left( F_{ir} \right)$. The BRM then aggregates cross-modal guidance  $F^{i}_{ir \rightarrow vi}$ through cross MoE-Attention and performs restoration via residual connections:
+Taking the visible modality as an example, the cross-modal guidance $F^{i}_{ir \rightarrow vi}$ is obtained via cross MoE-Attention, where $q=MoE\left(F_{vi}\right)$ and $\{k,v\}=\varepsilon\left(F_{ir}\right)$. The BRM then performs restoration through residual connection:
+
+$$
+F'^{i}_{vi}=F^{i}_{vi}+F^{i}_{ir \rightarrow vi}.
+$$
+% Finally, the restored features from both modalities are concatenated and fused for decoder stage.
+Finally, the bidirectionally restored features from both modalities are concatenated and fused for the decoder.
+
+\subsection{Loss Function}
+Following common fusion paradigms \cite{tang2025controlfusion}, the loss terms enforce complementary constraints: $\mathcal{L}_{int}$ preserves intensity fidelity, $\mathcal{L}_{ssim}$ maintains structural consistency, $\mathcal{L}_{texture}$ enhances texture details and $\mathcal{L}_{color}$ ensures color consistency. 
+In addition, auxiliary load loss $\mathcal{L}_{load}$ and complexity loss $\mathcal{L}_{complex}$ are introduced to balance MoE \cite{zamfir2025complexity}. The overall training objective is formulated as:
+$$
+\mathcal{L}_{total}=\mathcal{L}_{int}+\mathcal{L}_{ssim}+\mathcal{L}_{texture}+\mathcal{L}_{color}+\mathcal{L}_{load}+\mathcal{L}_{complex}.
+$$
+% \begin{equation}
+% \mathcal{L}_{total}&=\lambda_{1}\mathcal{L}_{int}+\lambda_{2}\mathcal{L}_{ssim}+\lambda_{3}\mathcal{L}_{texture}+\lambda_{4}\mathcal{L}_{color}\\
+% &+\lambda_{5}\mathcal{L}_{load}+\lambda_{6}\mathcal{L}_{complex}.
+% \end{equation}
+
+\begin{table*}[!htbp]
+% \footnotesize
+\scriptsize
+\centering
+% \setlength{\tabcolsep}{1.7pt}
+\setlength{\tabcolsep}{3.5pt}
+\caption{Quantitative comparison results on DDL-12 datasets. $^{*}$ represents methods with pre-enhancement applied. The best and second-best results are highlighted in Red and Blue.}
+\label{Table:DDLCompare}
+\begin{tabular}{@{}c|ccc|ccc|ccc|ccc|ccc@{}}
+\toprule
+\cellcolor[HTML]{FFFFFF}                                  & \multicolumn{3}{c|}{\textbf{VI (Noise)}}                                                                                                                             & \multicolumn{3}{c|}{\textbf{VI (Over-exposure, OE)}}                                                                                                                 & \multicolumn{3}{c|}{\textbf{VI (Blur)}}                                                                                                                              & \multicolumn{3}{c|}{\textbf{VI (Haze)}}                                                                                                                              & \multicolumn{3}{c}{\textbf{VI (Rain)}}                                                                                                                               \\ \cmidrule(l){2-16} 
+\multirow{-2}{*}{\cellcolor[HTML]{FFFFFF}\textbf{Method}} & NIQE                                                & BRISQUE                                              & TRES                                                  & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l|}{TRES}                             & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l|}{TRES}                             & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l|}{TRES}                             & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l}{TRES}                              \\ \midrule
+\rowcolor[HTML]{FFFFFF} 
+DeFusion$^*$                                                  & {\color[HTML]{000000} 4.279}                         & {\color[HTML]{000000} 33.490}                         & {\color[HTML]{000000} 45.450}                         & {\color[HTML]{000000} 3.835}                         & {\color[HTML]{000000} 32.450}                         & {\color[HTML]{000000} 41.447}                         & {\color[HTML]{000000} 5.070}                         & {\color[HTML]{000000} 44.138}                         & {\color[HTML]{000000} 30.879}                         & {\color[HTML]{000000} 4.215}                         & {\color[HTML]{000000} 35.101}                         & {\color[HTML]{000000} 38.944}                         & {\color[HTML]{000000} 4.135}                         & {\color[HTML]{000000} 35.230}                         & {\color[HTML]{000000} 36.551}                         \\
+\rowcolor[HTML]{FFFFFF} 
+MetaFusion$^*$                                                & {\color[HTML]{000000} 4.670}                         & {\color[HTML]{000000} 42.529}                         & {\color[HTML]{000000} 36.621}                         & {\color[HTML]{000000} 4.770}                         & {\color[HTML]{000000} 42.982}                         & {\color[HTML]{000000} 32.852}                         & {\color[HTML]{000000} 5.898}                         & {\color[HTML]{000000} 51.665}                         & {\color[HTML]{000000} 30.995}                         & {\color[HTML]{000000} 5.113}                         & {\color[HTML]{000000} 45.314}                         & {\color[HTML]{000000} 32.382}                         & {\color[HTML]{000000} 5.391}                         & {\color[HTML]{000000} 46.051}                         & {\color[HTML]{000000} 32.340}                         \\
+\rowcolor[HTML]{FFFFFF} 
+EMMA$^*$                                                      & {\color[HTML]{000000} 4.629}                         & {\color[HTML]{000000} 25.046}                         & {\color[HTML]{000000} 43.166}                         & {\color[HTML]{000000} 3.705}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 29.586} & {\color[HTML]{000000} 37.767}                         & {\color[HTML]{000000} 5.191}                         & {\color[HTML]{000000} 42.286}                         & {\color[HTML]{000000} 30.945}                         & {\color[HTML]{000000} 4.374}                         & {\color[HTML]{000000} 28.981}                         & {\color[HTML]{000000} 38.825}                         & {\color[HTML]{000000} 4.290}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 31.514} & {\color[HTML]{000000} 36.543}                         \\
+\rowcolor[HTML]{FFFFFF} 
+Text-DiFuse                                               & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 2.446} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 12.730} & {\color[HTML]{000000} 19.782}                         & {\color[HTML]{000000} 3.740}                         & {\color[HTML]{000000} 34.286}                         & {\color[HTML]{000000} 39.198}                         & {\color[HTML]{000000} 6.370}                         & {\color[HTML]{000000} 60.109}                         & {\color[HTML]{000000} 24.400}                         & {\color[HTML]{000000} 4.969}                         & {\color[HTML]{000000} 41.371}                         & {\color[HTML]{000000} 44.890}                         & {\color[HTML]{000000} 5.593}                         & {\color[HTML]{000000} 44.132}                         & {\color[HTML]{000000} 37.876}                         \\
+\rowcolor[HTML]{FFFFFF} 
+Text-IF                                                   & {\color[HTML]{000000} 5.840}                         & {\color[HTML]{000000} 37.392}                         & {\color[HTML]{000000} 28.409}                         & {\color[HTML]{000000} 3.615}                         & {\color[HTML]{000000} 32.009}                         & {\color[HTML]{000000} 42.157}                         & {\color[HTML]{000000} 4.805}                         & {\color[HTML]{000000} 42.688}                         & {\color[HTML]{000000} 25.673}                         & {\color[HTML]{000000} 4.157}                         & {\color[HTML]{000000} 34.654}                         & {\color[HTML]{000000} 39.050}                         & {\color[HTML]{000000} 4.918}                         & {\color[HTML]{000000} 39.633}                         & {\color[HTML]{000000} 39.985}                         \\
+\rowcolor[HTML]{FFFFFF} 
+Mask-DiFuser                                              & {\color[HTML]{000000} 7.263}                         & {\color[HTML]{000000} 33.965}                         & {\color[HTML]{000000} 21.322}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.184} & {\color[HTML]{000000} 28.603}                         & {\color[HTML]{000000} 38.044}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 3.746} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 34.901} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 18.925} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.118} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 26.438} & {\color[HTML]{000000} 35.433}                         & {\color[HTML]{000000} 4.293}                         & {\color[HTML]{000000} 34.176}                         & {\color[HTML]{000000} 34.058}                         \\
+\rowcolor[HTML]{FFFFFF} 
+ControlFusion                                             & {\color[HTML]{000000} 3.225}                         & {\color[HTML]{000000} 25.596}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 59.313} & {\color[HTML]{000000} 3.460}                         & {\color[HTML]{000000} 31.124}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 51.664} & {\color[HTML]{000000} 4.452}                         & {\color[HTML]{000000} 45.993}                         & {\color[HTML]{000000} 29.353}                         & {\color[HTML]{000000} 3.372}                         & {\color[HTML]{000000} 29.487}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 49.973} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.942} & {\color[HTML]{000000} 41.323}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 49.115} \\
+\rowcolor[HTML]{FFE6E6} 
+\cellcolor[HTML]{FFFFFF}Ours                              & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.017} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 22.166} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 57.614} & {\color[HTML]{000000} 2.819}                         & {\color[HTML]{000000} 25.811}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 45.924} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.963} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 36.373} & {\color[HTML]{000000} 34.774}                         & {\color[HTML]{000000} 2.918}                         & {\color[HTML]{000000} 20.212}                         & {\color[HTML]{000000} 59.278}                         & {\color[HTML]{000000} 2.957}                         & {\color[HTML]{000000} 22.074}                         & {\color[HTML]{000000} 50.017}                        
+\end{tabular}
+
+\begin{tabular}{@{}c|ccc|ccc|ccc|ccc|ccc@{}}
+\toprule
+\cellcolor[HTML]{FFFFFF}                                  & \multicolumn{3}{c|}{\textbf{VI (Low Light, LL)}}                                                                                                                     & \multicolumn{3}{c|}{\textbf{VI (Haze and LL)}}                                                                                                                       & \multicolumn{3}{c|}{\textbf{VI (Noise and LL)}}                                                                                                                      & \multicolumn{3}{c|}{\textbf{IR (Low-contrast, LC)}}                                                                                                                  & \multicolumn{3}{c}{\textbf{IR (Random Noise, RN)}}                                                                                                                   \\ \cmidrule(l){2-16} 
+\multirow{-2}{*}{\cellcolor[HTML]{FFFFFF}\textbf{Method}} & NIQE                                                 & BRISQUE                                               & TRES                                                  & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l|}{TRES}                             & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l|}{TRES}                             & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l|}{TRES}                             & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l}{TRES}                              \\ \midrule
+\rowcolor[HTML]{FFFFFF} 
+DeFusion$^*$                                                  & {\color[HTML]{000000} 4.296}                         & {\color[HTML]{000000} 36.425}                         & {\color[HTML]{000000} 37.264}                         & {\color[HTML]{000000} 4.513}                         & {\color[HTML]{000000} 24.666}                         & {\color[HTML]{000000} 55.471}                         & {\color[HTML]{000000} 3.463}                         & {\color[HTML]{000000} 13.848}                         & {\color[HTML]{000000} 54.248}                         & {\color[HTML]{000000} 4.235}                         & {\color[HTML]{000000} 32.621}                         & {\color[HTML]{000000} 45.395}                         & {\color[HTML]{000000} 3.665}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 15.498} & {\color[HTML]{000000} 30.178}                         \\
+\rowcolor[HTML]{FFFFFF} 
+MetaFusion$^*$                                                & {\color[HTML]{000000} 4.654}                         & {\color[HTML]{000000} 43.603}                         & {\color[HTML]{000000} 31.984}                         & {\color[HTML]{000000} 4.026}                         & {\color[HTML]{000000} 31.524}                         & {\color[HTML]{000000} 41.576}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 3.182} & {\color[HTML]{000000} 22.638}                         & {\color[HTML]{000000} 51.190}                         & {\color[HTML]{000000} 5.012}                         & {\color[HTML]{000000} 45.387}                         & {\color[HTML]{000000} 35.126}                         & {\color[HTML]{000000} 3.622}                         & {\color[HTML]{000000} 31.038}                         & {\color[HTML]{000000} 30.692}                         \\
+\rowcolor[HTML]{FFFFFF} 
+EMMA$^*$                                                      & {\color[HTML]{000000} 3.960}                         & {\color[HTML]{000000} 28.779}                         & {\color[HTML]{000000} 36.932}                         & {\color[HTML]{000000} 3.723}                         & {\color[HTML]{000000} 14.711}                         & {\color[HTML]{000000} 53.867}                         & {\color[HTML]{000000} 3.811}                         & {\color[HTML]{000000} 6.937}                          & {\color[HTML]{000000} 58.990}                         & {\color[HTML]{000000} 4.374}                         & {\color[HTML]{000000} 29.983}                         & {\color[HTML]{000000} 43.069}                         & {\color[HTML]{000000} 4.747}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 6.090}  & {\color[HTML]{000000} 36.155}                         \\
+\rowcolor[HTML]{FFFFFF} 
+Text-DiFuse                                               & {\color[HTML]{000000} 4.299}                         & {\color[HTML]{000000} 36.169}                         & {\color[HTML]{000000} 39.897}                         & {\color[HTML]{000000} 4.203}                         & {\color[HTML]{000000} 19.476}                         & {\color[HTML]{000000} 65.967}                         & {\color[HTML]{000000} 3.262}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 6.741}  & {\color[HTML]{000000} 52.259}                         & {\color[HTML]{000000} 4.650}                         & {\color[HTML]{000000} 40.620}                         & {\color[HTML]{000000} 47.717}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 3.153} & {\color[HTML]{000000} 29.359}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 59.406} \\
+\rowcolor[HTML]{FFFFFF} 
+Text-IF                                                   & {\color[HTML]{000000} 3.986}                         & {\color[HTML]{000000} 32.823}                         & {\color[HTML]{000000} 38.810}                         & {\color[HTML]{000000} 3.875}                         & {\color[HTML]{000000} 20.749}                         & {\color[HTML]{000000} 57.157}                         & {\color[HTML]{000000} 3.622}                         & {\color[HTML]{000000} 14.259}                         & {\color[HTML]{000000} 59.083}                         & {\color[HTML]{000000} 3.955}                         & {\color[HTML]{000000} 35.075}                         & {\color[HTML]{000000} 46.061}                         & {\color[HTML]{000000} 4.000}                         & {\color[HTML]{000000} 34.956}                         & {\color[HTML]{000000} 46.398}                         \\
+\rowcolor[HTML]{FFFFFF} 
+Mask-DiFuser                                              & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.399} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 28.481} & {\color[HTML]{000000} 33.894}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 3.144} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 12.138} & {\color[HTML]{000000} 56.076}                         & {\color[HTML]{000000} 3.234}                         & {\color[HTML]{000000} 11.683}                         & {\color[HTML]{000000} 39.169}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 2.994} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 26.626} & {\color[HTML]{000000} 35.551}                         & {\color[HTML]{000000} 8.689}                         & {\color[HTML]{000000} 45.640}                         & {\color[HTML]{000000} 34.958}                         \\
+\rowcolor[HTML]{FFFFFF} 
+ControlFusion                                             & {\color[HTML]{000000} 3.718}                         & {\color[HTML]{000000} 35.475}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 51.411} & {\color[HTML]{000000} 3.726}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 10.892} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 73.717} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.227} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 0.622}  & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 67.001} & {\color[HTML]{000000} 4.287}                         & {\color[HTML]{000000} 49.961}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 60.635} & {\color[HTML]{000000} 4.258}                         & {\color[HTML]{000000} 41.019}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 51.036} \\
+\cellcolor[HTML]{FFFFFF}Ours                              & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 2.799} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 23.606} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 42.885} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.563} & \cellcolor[HTML]{FFFFFF}{\color[HTML]{000000} 13.449} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 75.366} & \cellcolor[HTML]{FFFFFF}{\color[HTML]{000000} 3.544} & \cellcolor[HTML]{FFFFFF}{\color[HTML]{000000} 10.536} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 82.769} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.103} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 29.245} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 48.603} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.589} & \cellcolor[HTML]{FFFFFF}{\color[HTML]{000000} 33.415} & \cellcolor[HTML]{FFFFFF}{\color[HTML]{000000} 50.043}
+\end{tabular}
+
+\begin{tabular}{@{}c|ccc|ccc|ccc|ccc|ccc@{}}
+\toprule
+\cellcolor[HTML]{FFFFFF}                                  & \multicolumn{3}{c|}{\textbf{IR (Strip Noise, SN)}}                                                                                                                   & \multicolumn{3}{c|}{\textbf{VI (Rain and Haze, RH)}}                                                                                                                & \multicolumn{3}{c|}{\textbf{VI (LL) and IR (SN)}}                                                                                                                    & \multicolumn{3}{c|}{\textbf{VI (OE) and IR (LC)}}                                                                                                                      & \multicolumn{3}{c}{\textbf{VI (RH) and IR (RN)}}                                                                                                                    \\ \cmidrule(l){2-16} 
+\multirow{-2}{*}{\cellcolor[HTML]{FFFFFF}\textbf{Method}} & NIQE                                                 & BRISQUE                                               & TRES                                                  & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                          & \multicolumn{1}{l|}{TRES}                             & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l|}{TRES}                             & \multicolumn{1}{l}{NIQE}                               & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l|}{TRES}                             & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                          & \multicolumn{1}{l}{TRES}                              \\ \midrule
+\rowcolor[HTML]{FFFFFF} 
+DeFusion$^*$                                                  & {\color[HTML]{000000} 4.718}                         & {\color[HTML]{000000} 22.604}                         & {\color[HTML]{000000} 41.531}                         & {\color[HTML]{000000} 4.191}                         & {\color[HTML]{000000} 19.439}                        & {\color[HTML]{000000} 63.098}                         & {\color[HTML]{000000} 3.930}                         & {\color[HTML]{000000} 11.002}                         & {\color[HTML]{000000} 63.356}                         & {\color[HTML]{000000} 3.761}                           & {\color[HTML]{000000} 20.803}                         & {\color[HTML]{000000} 64.565}                         & {\color[HTML]{000000} 4.342}                         & {\color[HTML]{000000} 9.459}                         & {\color[HTML]{000000} 66.675}                         \\
+\rowcolor[HTML]{FFFFFF} 
+MetaFusion$^*$                                                & {\color[HTML]{000000} 5.222}                         & {\color[HTML]{000000} 35.833}                         & {\color[HTML]{000000} 34.147}                         & {\color[HTML]{000000} 3.858}                         & {\color[HTML]{000000} 31.322}                        & {\color[HTML]{000000} 42.957}                         & {\color[HTML]{000000} 3.882}                         & {\color[HTML]{000000} 21.953}                         & {\color[HTML]{000000} 51.694}                         & {\color[HTML]{000000} 3.561}                           & {\color[HTML]{000000} 26.490}                         & {\color[HTML]{000000} 52.891}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 3.433} & {\color[HTML]{000000} 16.290}                        & {\color[HTML]{000000} 44.816}                         \\
+\rowcolor[HTML]{FFFFFF} 
+EMMA$^*$                                                      & {\color[HTML]{000000} 4.619}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 19.177} & {\color[HTML]{000000} 38.913}                         & {\color[HTML]{000000} 3.948}                         & {\color[HTML]{000000} 9.773}                         & {\color[HTML]{000000} 62.602}                         & {\color[HTML]{000000} 4.903}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 9.234}  & {\color[HTML]{000000} 59.674}                         & {\color[HTML]{000000} 4.036}                           & {\color[HTML]{000000} 20.876}                         & {\color[HTML]{000000} 62.498}                         & {\color[HTML]{000000} 7.035}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 3.012} & {\color[HTML]{000000} 63.910}                         \\
+\rowcolor[HTML]{FFFFFF} 
+Text-DiFuse                                               & {\color[HTML]{000000} 4.416}                         & {\color[HTML]{000000} 35.137}                         & {\color[HTML]{000000} 44.658}                         & {\color[HTML]{000000} 5.164}                         & {\color[HTML]{000000} 21.230}                        & {\color[HTML]{000000} 65.935}                         & {\color[HTML]{000000} 3.919}                         & {\color[HTML]{000000} 10.728}                         & {\color[HTML]{000000} 62.892}                         & {\color[HTML]{000000} 3.474}                           & {\color[HTML]{000000} 19.057}                         & {\color[HTML]{000000} 71.276}                         & {\color[HTML]{000000} 4.739}                         & {\color[HTML]{000000} 16.440}                        & {\color[HTML]{000000} 76.717}                         \\
+\rowcolor[HTML]{FFFFFF} 
+Text-IF                                                   & {\color[HTML]{000000} 4.042}                         & {\color[HTML]{000000} 36.226}                         & {\color[HTML]{000000} 45.893}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.821} & {\color[HTML]{000000} 22.519}                        & {\color[HTML]{000000} 67.672}                         & {\color[HTML]{000000} 4.685}                         & {\color[HTML]{000000} 15.646}                         & {\color[HTML]{000000} 69.109}                         & {\color[HTML]{000000} 3.255}                           & {\color[HTML]{000000} 16.314}                         & {\color[HTML]{000000} 74.926}                         & {\color[HTML]{000000} 4.342}                         & {\color[HTML]{000000} 19.984}                        & {\color[HTML]{000000} 72.553}                         \\
+\rowcolor[HTML]{FFFFFF} 
+Mask-DiFuser                                              & {\color[HTML]{000000} 6.727}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 20.845} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 50.399} & {\color[HTML]{000000} 4.767}                         & {\color[HTML]{000000} 22.005}                        & {\color[HTML]{000000} 69.654}                         & {\color[HTML]{000000} 6.892}                         & {\color[HTML]{000000} 24.347}                         & {\color[HTML]{000000} 60.660}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 2.891}   & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 10.415} & {\color[HTML]{000000} 69.720}                         & {\color[HTML]{000000} 6.143}                         & {\color[HTML]{000000} 46.188}                        & {\color[HTML]{000000} 67.949}                         \\
+\rowcolor[HTML]{FFFFFF} 
+ControlFusion                                             & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.981} & {\color[HTML]{000000} 36.012}                         & {\color[HTML]{000000} 49.887}                         & {\color[HTML]{000000} 4.240}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 8.658} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 84.334} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.534} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 7.453}  & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 71.558} & {\color[HTML]{000000} 3.558}                           & {\color[HTML]{000000} 14.455}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 83.258} & {\color[HTML]{000000} 3.631}                         & {\color[HTML]{000000} 9.612}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 82.482} \\
+\cellcolor[HTML]{FFFFFF}Ours                              & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 3.172} & \cellcolor[HTML]{FFFFFF}{\color[HTML]{000000} 30.685} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 50.625} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 3.375} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 5.006} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 81.346} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 3.452} & \cellcolor[HTML]{FFFFFF}{\color[HTML]{000000} 13.961} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 81.342} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.385} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 13.048} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 81.560} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.458} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 5.751} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 83.641}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Experiments}
+\subsection{Dataset and Implementation Details}
+\textbf{Dataset.}
+We train our model on the degraded fusion dataset DDL-12 \cite{tang2025controlfusion}, which contains 15 types of degradations with 100 image pairs selected per type for evaluation. In addition, we evaluate the generalizability of the proposed method on four typical fusion datasets: FMB, MSRS, LLVIP, and M3FD. The sizes of the corresponding test sets are 280, 361, 100, and 385 pairs of images, respectively. The no-reference metrics NIQE (naturalness deviation), BRISQUE (perceptual quality), and TRES (texture fidelity) are used to evaluate fusion performance under degraded scenarios. We compare our method with seven SOTA fusion methods, \ie, DeFusion \cite{liang2022fusion}, MetaFusion \cite{zhao2023metafusion}, EMMA \cite{zhao2024equivariant}, Text-DiFuse \cite{zhang2024text}, Text-IF \cite{yi2024text}, Mask-DiFuser \cite{tang2025mask}, and ControlFusion \cite{tang2025controlfusion}.
+
+\noindent\textbf{Implementation Details.}
+During training, all input images are randomly cropped to a resolution of 96 $\times$ 96. The model is trained for 30 epochs with a batch size of 8 using the AdamW optimizer, where the learning rate is set to $1\times 10^{-4}$. The number of experts in the MoE module is set to 4 and Top-$k$ with $k=1$. All experiments are conducted on an NVIDIA RTX 4090 GPU using the PyTorch framework.
+
+\begin{figure*}[!htbp]
+	\centering
+	\includegraphics[width=0.95\textwidth]{DDLDataset-part1.pdf}
+	\caption{Qualitative comparison results on ddl-12 datasets.}
+	\label{Fig:DDLDataset-part1}
+\end{figure*}
+
+\begin{table*}[!htbp]
+% \footnotesize
+\scriptsize
+\centering
+\setlength{\tabcolsep}{4pt}
+\caption{Quantitative results on four typical fusion datasets.}
+\label{Table:General}
+
+\begin{tabular}{@{}c|ccc|ccc|ccc|ccc@{}}
+\toprule
+\cellcolor[HTML]{FFFFFF}                                  & \multicolumn{3}{c|}{\textbf{FMB Dataset}}                                                                                                                            & \multicolumn{3}{c|}{\textbf{MSRS Dataset}}                                                                                                                           & \multicolumn{3}{c|}{\textbf{LLVIP Dataset}}                                                                                                                          & \multicolumn{3}{c}{\textbf{M3FD Dataset}}                                                                                                                           \\ \cmidrule(l){2-13} 
+\multirow{-2}{*}{\cellcolor[HTML]{FFFFFF}\textbf{Method}} & NIQE                                                & BRISQUE                                              & TRES                                                  & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l|}{TRES}                             & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l|}{TRES}                             & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l}{TRES}                             \\ \midrule
+\rowcolor[HTML]{FFFFFF} 
+DeFusion                                                  & {\color[HTML]{000000} 4.577}                         & {\color[HTML]{000000} 27.912}                         & {\color[HTML]{000000} 53.306}                         & {\color[HTML]{000000} 4.487}                         & {\color[HTML]{000000} 35.533}                         & {\color[HTML]{000000} 28.489}                         & {\color[HTML]{000000} 4.077}                         & {\color[HTML]{000000} 24.810}                         & {\color[HTML]{000000} 49.318}                         & {\color[HTML]{000000} 4.276}                         & {\color[HTML]{000000} 27.348}                         & {\color[HTML]{000000} 52.013}                         \\
+\rowcolor[HTML]{FFFFFF} 
+MetaFusion                                                & {\color[HTML]{000000} 6.359}                         & {\color[HTML]{000000} 40.013}                         & {\color[HTML]{000000} 41.930}                         & {\color[HTML]{000000} 5.341}                         & {\color[HTML]{000000} 44.041}                         & {\color[HTML]{000000} 25.401}                         & {\color[HTML]{000000} 7.346}                         & {\color[HTML]{000000} 45.099}                         & {\color[HTML]{000000} 29.384}                         & {\color[HTML]{000000} 5.285}                         & {\color[HTML]{000000} 42.747}                         & {\color[HTML]{000000} 34.489}                         \\
+\rowcolor[HTML]{FFFFFF} 
+EMMA                                                      & {\color[HTML]{000000} 4.933}                         & {\color[HTML]{000000} 23.232}                         & {\color[HTML]{000000} 59.072}                         & {\color[HTML]{000000} 4.361}                         & {\color[HTML]{000000} 29.875}                         & {\color[HTML]{000000} 29.696}                         & {\color[HTML]{000000} 3.996}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 12.998} & {\color[HTML]{000000} 54.158}                         & {\color[HTML]{000000} 4.657}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 21.809} & {\color[HTML]{000000} 56.173}                         \\
+\rowcolor[HTML]{FFFFFF} 
+Text-DiFuse                                               & {\color[HTML]{000000} 5.101}                         & {\color[HTML]{000000} 41.176}                         & {\color[HTML]{000000} 60.157}                         & {\color[HTML]{000000} 5.162}                         & {\color[HTML]{000000} 43.343}                         & {\color[HTML]{000000} 33.259}                         & {\color[HTML]{000000} 5.335}                         & {\color[HTML]{000000} 27.749}                         & {\color[HTML]{000000} 41.139}                         & {\color[HTML]{000000} 6.586}                         & {\color[HTML]{000000} 48.060}                         & {\color[HTML]{000000} 44.649}                         \\
+\rowcolor[HTML]{FFFFFF} 
+Text-IF                                                   & {\color[HTML]{000000} 4.751}                         & {\color[HTML]{000000} 26.492}                         & {\color[HTML]{000000} 63.175}                         & {\color[HTML]{000000} 4.008}                         & {\color[HTML]{000000} 32.115}                         & {\color[HTML]{000000} 31.987}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.607} & {\color[HTML]{000000} 20.803}                         & {\color[HTML]{000000} 56.856}                         & {\color[HTML]{000000} 4.403}                         & {\color[HTML]{000000} 26.222}                         & {\color[HTML]{000000} 59.803}                         \\
+\rowcolor[HTML]{FFFFFF} 
+Mask-DiFuser                                              & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 4.162} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 21.960} & {\color[HTML]{000000} 54.078}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.174} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 24.120} & {\color[HTML]{000000} 26.932}                         & {\color[HTML]{000000} 5.212}                         & {\color[HTML]{000000} 35.921}                         & {\color[HTML]{000000} 28.679}                         & {\color[HTML]{000000} 5.445}                         & {\color[HTML]{000000} 42.465}                         & {\color[HTML]{000000} 30.622}                         \\
+\rowcolor[HTML]{FFFFFF} 
+ControlFusion                                             & {\color[HTML]{000000} 4.282}                         & {\color[HTML]{000000} 25.938}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 70.882} & {\color[HTML]{000000} 3.942}                         & {\color[HTML]{000000} 36.591}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 36.448} & {\color[HTML]{000000} 3.926}                         & {\color[HTML]{000000} 36.013}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 67.808} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.849} & {\color[HTML]{000000} 24.371}                         & \cellcolor[HTML]{FFE6E6}{\color[HTML]{000000} 71.219} \\
+\rowcolor[HTML]{FFE6E6} 
+\cellcolor[HTML]{FFFFFF}Ours                              & {\color[HTML]{000000} 3.661}                         & {\color[HTML]{000000} 19.908}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 67.215} & {\color[HTML]{000000} 3.081}                         & {\color[HTML]{000000} 23.810}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 34.455} & {\color[HTML]{000000} 3.417}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 18.618} & {\color[HTML]{000000} 70.760}                         & {\color[HTML]{000000} 3.573}                         & {\color[HTML]{000000} 20.560}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 68.804}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+
+\subsection{Comparison on Degraded Fusion Datasets}
+To ensure fair comparison, general fusion methods without degradation awareness (marked with * in the tables) are equipped with a pre-enhancement step. Specifically, we adopt the SOTA all-in-one image restoration method DFPIR \cite{tian2025degradation} for pre-enhancement. Quantitative results in Table \ref{Table:DDLCompare} demonstrate that AdaFusion achieves superior image quality across most degradation scenarios, validating its strong capability in both degradation restoration and complementary source information exploitation.
+
+Qualitative results in Fig.~\ref{Fig:DDLDataset-part1} further show that our method effectively mitigates various degradation effects, such as stripe noise, low-light conditions, and rain artifacts. This performance can be attributed to the carefully designed cross-modal restoration strategy and the dynamic frequency-aware MoE mechanism. Extensive experimental results consistently confirm that AdaFusion exhibits clear advantages under diverse and complex degradation scenarios.
+% \begin{figure}[!htbp]
+% 	\centering
+% 	\includegraphics[width=0.48\textwidth]{FusionMetricVisual.pdf}
+% 	\caption{Quantitative results on typical fusion datasets.}
+% 	\label{Fig:FusionMetricVisual}
+% \end{figure}
+
+\subsection{Comparison on Typical Fusion Datasets}
+Table \ref{Table:General} summarizes quantitative results on four typical datasets to evaluate the generalizability of our method. Mask-DiFuse and ControlFusion exhibit competitive generalization performance. In comparison, our method achieves the best overall performance across the evaluated metrics, with particularly notable improvements in NIQE and BRISQUE. 
+% Fig.~\ref{Fig:FusionMetricVisual} further presents fusion metrics, where MI and VIF respectively measure information preservation and visual fidelity of the fused images. The results indicate that our method consistently achieves superior performance in terms of both information retention and visual quality.
+% \uppercase\expandafter{\romannumeral 1} 
+
+\subsection{Analysis of Degradation Removal}
+% Typical degradations exhibit distinctive frequency patterns (vertical stripe noise appearing as horizontal bright bands and oblique rain streaks forming orthogonal responses in the frequency).
+% We visualize the degradation removal effects of fused results under degraded scenario in both the spatial and frequency domains, as shown in Fig.~\ref{Fig:FrequentCompareImages}. Compared with Text-IF, our method achieves more effective degradation suppression, which is clearly evidenced by the cleaner frequency-domain representations.
+
+We visualize the degradation removal performance of fused result under degraded scenario in both spatial and frequency domains, as shown in Fig.~\ref{Fig:FrequentCompareImages}. Compared with Text-IF, our method achieves more effective suppression of degradation-induced cross-modal interference, which is clearly evidenced by cleaner frequency-domain representations. This improvement benefits from the joint modeling of the cross-modal restoration strategy and the frequency-aware design.
+
+\begin{figure}[!htbp]
+	\centering
+	\includegraphics[width=0.48\textwidth]{FrequentCompareImages-2.pdf}
+	\caption{Visualization of degradation removal.}
+	\label{Fig:FrequentCompareImages}
+\end{figure}
+
+\subsection{Ablation Studies}
+% 发布版本表格放在这里
+% 匿名版本表格放在最后
+To validate the effectiveness of the proposed components, we conduct ablation studies with several model variants: (\uppercase\expandafter{\romannumeral 1}): w/o all repair modes, (\uppercase\expandafter{\romannumeral 2}): w/o bidirectional repair mode, (\uppercase\expandafter{\romannumeral 3}): w/o self-repair mode, which is replaced by standard transformer blocks.
+(\uppercase\expandafter{\romannumeral 4}): w/o frequency-aware expert, which is replaced by convolution expert.
+As shown in Table \ref{Table:Ablation}, our model with both the cross-modal restoration strategy and the frequency-aware MoE mechanism achieves the best overall performance, confirming the necessity of each component.
+
+% \uppercase\expandafter{\romannumeral 1}
+
+\begin{table}[!htbp]
+% \footnotesize
+\scriptsize
+\centering
+\setlength{\tabcolsep}{4pt}
+\caption{Quantitative results of the ablation studies.}
+\label{Table:Ablation}
+\begin{tabular}{@{}c|ccc|ccc@{}}
+\toprule
+\cellcolor[HTML]{FFFFFF}                                  & \multicolumn{3}{c|}{\textbf{VI (LL) and IR (SN)}}                                                                                                                    & \multicolumn{3}{c}{\textbf{FMB}}                                                                                                                                     \\ \cmidrule(l){2-7} 
+\multirow{-2}{*}{\cellcolor[HTML]{FFFFFF}\textbf{Method}} & NIQE                                                 & BRISQUE                                               & TRES                                                  & \multicolumn{1}{l}{NIQE}                             & \multicolumn{1}{l}{BRISQUE}                           & \multicolumn{1}{l}{TRES}                              \\ \midrule
+\rowcolor[HTML]{FFFFFF} 
+\uppercase\expandafter{\romannumeral 1}                                                         & \cellcolor[HTML]{FFFFFF}{\color[HTML]{333333} 3.609} & \cellcolor[HTML]{FFFFFF}{\color[HTML]{333333} 17.010} & \cellcolor[HTML]{FFFFFF}{\color[HTML]{333333} 80.317} & {\color[HTML]{333333} 3.947}                         & {\color[HTML]{333333} 24.079}                         & {\color[HTML]{333333} 65.165}                         \\
+\cellcolor[HTML]{FFFFFF}\uppercase\expandafter{\romannumeral 2}                                 & \cellcolor[HTML]{CFD6EC}{\color[HTML]{333333} 3.478} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{333333} 14.066} & \cellcolor[HTML]{FFE6E6}{\color[HTML]{333333} 82.636} & \cellcolor[HTML]{FFFFFF}{\color[HTML]{333333} 3.788} & \cellcolor[HTML]{FFFFFF}{\color[HTML]{333333} 20.845} & \cellcolor[HTML]{FFFFFF}{\color[HTML]{333333} 66.656} \\
+\rowcolor[HTML]{FFFFFF} 
+\cellcolor[HTML]{FFFFFF}\uppercase\expandafter{\romannumeral 3}                                 & {\color[HTML]{333333} 3.632}                         & {\color[HTML]{333333} 16.836}                         & {\color[HTML]{333333} 81.158}                         & {\color[HTML]{333333} 4.108}                         & {\color[HTML]{333333} 23.316}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{333333} 66.959} \\
+\rowcolor[HTML]{FFFFFF} 
+\cellcolor[HTML]{FFFFFF}\uppercase\expandafter{\romannumeral 4}                                 & {\color[HTML]{000000} 3.530}                         & {\color[HTML]{000000} 14.161}                         & {\color[HTML]{000000} 81.292}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 3.758} & \cellcolor[HTML]{CFD6EC}{\color[HTML]{000000} 20.772} & {\color[HTML]{000000} 65.756}                         \\
+\rowcolor[HTML]{FFE6E6} 
+\cellcolor[HTML]{FFFFFF}Ours                                 & {\color[HTML]{333333} 3.452}                         & {\color[HTML]{333333} 13.961}                         & \cellcolor[HTML]{CFD6EC}{\color[HTML]{333333} 81.342} & {\color[HTML]{333333} 3.661}                         & {\color[HTML]{333333} 19.908}                         & {\color[HTML]{333333} 67.215}                         \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Computational Cost Analysis}
+We report the number of parameters (Params) and computational cost (FLOPs) for each method, as shown in Table \ref{Table:Computational}. Overall, our method is highly competitive in efficiency.
+% with all computations performed at the default resolution of 480×640
+
+\begin{table}[!htbp]
+\tiny
+\centering
+\setlength{\tabcolsep}{2.3pt}
+\caption{Computational cost for each method.}
+\label{Table:Computational}
+\begin{tabular}{@{}ccccccccc@{}}
+\toprule
+{\color[HTML]{000000} }          & {\color[HTML]{000000} DeFusion} & {\color[HTML]{000000} MetaFusion} & {\color[HTML]{000000} EMMA}   & {\color[HTML]{000000} Text-DiFuse} & {\color[HTML]{000000} Text-IF} & {\color[HTML]{000000} Mask-DiFuser} & {\color[HTML]{000000} ControlFusion} & {\color[HTML]{000000} Ours}     \\ \midrule
+{\color[HTML]{000000} Params(M)} & {\color[HTML]{000000} 7.87}     & {\color[HTML]{000000} 0.81}       & {\color[HTML]{000000} 80.31}  & {\color[HTML]{000000} 157.35}      & {\color[HTML]{000000} 152.44}  & {\color[HTML]{000000} 171.26}       & {\color[HTML]{000000} 182.54}        & {\color[HTML]{000000} 71.240}   \\
+{\color[HTML]{000000} FLOPs(G)}  & {\color[HTML]{000000} 80.13}    & {\color[HTML]{000000} 249.18}     & {\color[HTML]{000000} 795.90} & {\color[HTML]{000000} 4872.00}     & {\color[HTML]{000000} 1518.90} & {\color[HTML]{000000} 4575.29}      & {\color[HTML]{000000} 1622.00}       & {\color[HTML]{000000} 1824.703} \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\section{CONCLUSION}
+In this paper, we propose an adaptive degradation-aware infrared and visible image fusion framework with a cross-modal MoE. We systematically analyze the multimodal nature of degraded fusion and, motivated by these insights, design a cross-modal restoration strategy to effectively suppress cross-modal interference while enhancing cross-modal guidance. In addition, the frequency-aware MoE is specifically tailored to dynamically adapt to diverse and complex degradation scenarios. Extensive experiments demonstrate the robustness of our method under degraded conditions, as well as its strong generalizability on typical fusion datasets.
+
+% \vfill\pagebreak
+
+% \section{REFERENCES}
+% \label{sec:refs}
+% -------------------------------------------------------------------------
+\bibliographystyle{IEEEbib}
+\bibliography{refs}
+
+\end{document}
