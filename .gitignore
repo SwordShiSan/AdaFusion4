@@ -1,3 +1,17 @@
 /experiments/
 __pycache__/
 *.pyc
+
+# Local IDE and editor files
+.idea/
+.vscode/
+*.iml
+*.swp
+.DS_Store
+
+# Local Python tooling
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
