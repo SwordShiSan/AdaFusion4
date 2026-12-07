@@ -152,16 +152,20 @@ class TUM(nn.Module):
 
     def __init__(self, dim, freq_dim=0, hidden_dim=64, num_control_experts=4):
         super().__init__()
+        self.dim = dim
+        self.experiment_version = "version3_loss"
         self.freq_dim = freq_dim
         self.pool = nn.AdaptiveAvgPool2d(1)
         # 旧版残差频谱：
         # self.frequency_pool = nn.AdaptiveAvgPool2d((8, 8))
         # self.frequency_band_pool = nn.AdaptiveAvgPool2d((4, 4))
         self.num_control_experts = num_control_experts
-        # Keep routing confident per image while the batch-level balance term
-        # prevents all images from selecting the same expert.
+        # Version 1 (FreqSoft) and Version 2 (Grad8) are prior experiments.
+        # Version 3 adds confident routing loss; Version 4 adds spatial actions.
         self.route_entropy_weight = 1.0
         self.loss = None
+        self.spatial_pool = nn.AdaptiveAvgPool2d((4, 4))
+        self.spatial_action_head = None
         self.register_buffer("actions", torch.tensor([0.0, 0.25, 0.5, 0.75, 1.0]))
         self.action_softmax = nn.Softmax(dim=-1)
         # 旧版使用 4×4 频谱，新版沿水平、垂直方向各提取 4 个结构统计量。
@@ -179,6 +183,17 @@ class TUM(nn.Module):
             ]) for _ in range(2)
         ])
         self._initialize_action_scores()
+
+    def set_experiment_version(self, version):
+        self.experiment_version = version
+        self.route_entropy_weight = 1.0 if version == "version3_loss" else 0.0
+
+        # Version 4: predict a small spatial action map, initialized to
+        # the global TUM decision so training starts close to the prior model.
+        if version == "version4_module" and self.spatial_action_head is None:
+            self.spatial_action_head = nn.Conv2d(self.dim * 2, 5, kernel_size=1)
+            nn.init.zeros_(self.spatial_action_head.weight)
+            nn.init.zeros_(self.spatial_action_head.bias)
 
     def _initialize_action_scores(self):
         # Begin near the original full residual addition.
@@ -263,8 +278,18 @@ class TUM(nn.Module):
         self.loss = self.loss + routing_loss
         # The no-op action has a fixed zero score; the expected action stays differentiable.
         action_scores = torch.cat([action_scores.new_zeros(action_scores.size(0), 1), action_scores], dim=-1)
-        action_weights = self.action_softmax(action_scores)
-        return (action_weights * self.actions.to(action_weights)).sum(dim=-1, keepdim=True)
+        if self.experiment_version == "version4_module":
+            local_features = self.spatial_pool(torch.cat([target, residual], dim=1))
+            local_scores = self.spatial_action_head(local_features)
+            action_weights = torch.softmax(
+                (action_scores[:, :, None, None] + local_scores).float(), dim=1
+            ).to(residual.dtype)
+            beta_low = (action_weights * self.actions.to(action_weights).view(1, 5, 1, 1)).sum(dim=1, keepdim=True)
+            beta = F.interpolate(beta_low, size=residual.shape[-2:], mode="bilinear", align_corners=False)
+        else:
+            action_weights = self.action_softmax(action_scores)
+            beta = (action_weights * self.actions.to(action_weights)).sum(dim=-1, keepdim=True)
+        return beta
 
 
 class FFTFrequencyEmbedding(nn.Module):
@@ -790,12 +815,14 @@ class MoECrossFusionModule(nn.Module):
         residual_xy = self.cross_attention_x_y(self.norms_cross[0](x), self.norms_cross[1](shortcut_y), x_freq_emb)
         beta_xy = self.tum(x, shortcut_y, residual_xy, x_freq_emb, y_freq_emb, direction=0)
         # x = x + residual_xy  # 原始残差写法
-        x = x + beta_xy.view(-1, 1, 1, 1) * residual_xy
+        beta_xy = beta_xy.view(-1, 1, 1, 1) if beta_xy.ndim == 2 else beta_xy
+        x = x + beta_xy * residual_xy
 
         residual_yx = self.cross_attention_y_x(self.norms_cross[1](y), self.norms_cross[0](shortcut_x), y_freq_emb)
         beta_yx = self.tum(y, shortcut_x, residual_yx, y_freq_emb, x_freq_emb, direction=1)
         # y = y + residual_yx  # 原始残差写法
-        y = y + beta_yx.view(-1, 1, 1, 1) * residual_yx
+        beta_yx = beta_yx.view(-1, 1, 1, 1) if beta_yx.ndim == 2 else beta_yx
+        y = y + beta_yx * residual_yx
 
         x = self.proj_out[0](x)
         y = self.proj_out[1](y)

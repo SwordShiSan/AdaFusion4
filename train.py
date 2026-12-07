@@ -42,6 +42,13 @@ def setup_seed(seed):
 def main(args):
     os.environ['CUDA_VISIBLE_DEVICES'] = args.gpu_id
 
+    version_suffix = {
+        "version3_loss": "V3_RoutingConfidenceLoss",
+        "version4_module": "V4_SpatialActionMap",
+    }[args.experiment_version]
+    if args.model_name is None:
+        args.model_name = f"DualMoEEncoder_MoECrossFusionDecoder_4_1_RUM_TUM_{version_suffix}"
+
     setup_seed(42)
 
     device = torch.device(args.device if torch.cuda.is_available() else "cpu")
@@ -467,7 +474,9 @@ def main(args):
                                              num_workers=nw,
                                              collate_fn=val_dataset.collate_fn)
 
-    model = create_model().to(device)
+    model = create_model()
+    model.set_experiment_version(args.experiment_version)
+    model = model.to(device)
 
     # TODO 打印参数到txt里面
 
@@ -559,8 +568,11 @@ def main(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    # TUMEntropy adds per-image confident routing with batch-level expert balance.
-    parser.add_argument('--model_name', default='DualMoEEncoder_MoECrossFusionDecoder_4_1_RUM_TUM_Grad8_TUMEntropy', help='')
+    # Version 1: FreqSoft; Version 2: Grad8. These are historical experiments.
+    # Version 3 adds confident-routing loss; Version 4 adds a spatial action map.
+    parser.add_argument('--experiment_version', choices=['version3_loss', 'version4_module'],
+                        default='version3_loss')
+    parser.add_argument('--model_name', default=None, help='')
 
     parser.add_argument('--epochs', type=int, default=30)
 

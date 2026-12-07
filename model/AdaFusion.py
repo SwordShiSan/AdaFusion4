@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 from .Encoder import BaseEncoder, DualMoEEncoder, DualMoECrossEncoder
 from .Decoder import BaseDecoder, MoEDecoder, MoECrossModulateDecoder, MoECrossFusionDecoder
+from .MoEBlock import TUM
 
 '''
 1.双分支Encoder MoE(Version 1)
@@ -58,6 +59,14 @@ class AdaFusion(nn.Module):
                                              ffn_expansion_factor=ffn_expansion_factor, num_refinement_blocks=num_refinement_blocks,
                                              bias=bias, LayerNorm_type=LayerNorm_type,
                                              num_experts=4,topk=1)
+
+    def set_experiment_version(self, version):
+        # Version 1: FreqSoft; Version 2: Grad8 (previous experiments).
+        # Version 3 adds confident-routing loss; Version 4 adds spatial actions.
+        tum_modules = [module for module in self.modules() if isinstance(module, TUM)]
+        for module in tum_modules:
+            module.set_experiment_version(version)
+        self.experiment_version = version
 
     def forward(self, inp_img_A, inp_img_B):
         self.loss = inp_img_A.new_zeros(())

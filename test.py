@@ -122,8 +122,16 @@ def main(args):
 
     print("Begin to run!")
     with torch.no_grad():
-        model = create_model().to(device)
-        model.load_state_dict(torch.load(args.weights_path, map_location=device)['model'])
+        checkpoint = torch.load(args.weights_path, map_location=device)
+        checkpoint_args = checkpoint.get('args')
+        if isinstance(checkpoint_args, dict):
+            experiment_version = checkpoint_args.get('experiment_version', 'version2')
+        else:
+            experiment_version = getattr(checkpoint_args, 'experiment_version', 'version2')
+        model = create_model()
+        model.set_experiment_version(experiment_version)
+        model = model.to(device)
+        model.load_state_dict(checkpoint['model'])
         model.eval()
 
     supported = [".jpg", ".JPG", ".png", ".PNG", ".bmp", 'tif', 'TIF']

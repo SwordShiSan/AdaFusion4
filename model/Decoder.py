@@ -48,7 +48,8 @@ class Cross_attention(nn.Module):
         if self.tum is not None:
             beta_A = self.tum(original_A, original_B, residual_A, direction=0)
             # out_A = residual_A + x_A  # 原始残差写法
-            out_A = x_A + beta_A.view(-1, 1, 1, 1) * residual_A
+            beta_A = beta_A.view(-1, 1, 1, 1) if beta_A.ndim == 2 else beta_A
+            out_A = x_A + beta_A * residual_A
         else:
             out_A = residual_A + x_A
 
@@ -64,7 +65,8 @@ class Cross_attention(nn.Module):
         if self.tum is not None:
             beta_B = self.tum(original_B, original_A, residual_B, direction=1)
             # out_B = residual_B + x_B  # 原始残差写法
-            out_B = x_B + beta_B.view(-1, 1, 1, 1) * residual_B
+            beta_B = beta_B.view(-1, 1, 1, 1) if beta_B.ndim == 2 else beta_B
+            out_B = x_B + beta_B * residual_B
         else:
             out_B = residual_B + x_B
 
