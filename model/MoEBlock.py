@@ -158,6 +158,9 @@ class TUM(nn.Module):
         # self.frequency_pool = nn.AdaptiveAvgPool2d((8, 8))
         # self.frequency_band_pool = nn.AdaptiveAvgPool2d((4, 4))
         self.num_control_experts = num_control_experts
+        # Keep routing confident per image while the batch-level balance term
+        # prevents all images from selecting the same expert.
+        self.route_entropy_weight = 1.0
         self.loss = None
         self.register_buffer("actions", torch.tensor([0.0, 0.25, 0.5, 0.75, 1.0]))
         self.action_softmax = nn.Softmax(dim=-1)
@@ -226,7 +229,14 @@ class TUM(nn.Module):
         # Match the base MoE importance balance term; Top-k-specific load loss is not applicable here.
         importance = gate_weights.float().sum(dim=0)
         balance_loss = (importance.std() / (importance.mean() + 1e-8)) ** 2
-        return action_scores, balance_loss
+        # Previous load-only objective kept for comparison:
+        # return action_scores, balance_loss
+        # Lower per-image entropy encourages specialization; batch balance keeps
+        # expert usage spread across the training batch.
+        route_entropy = -(gate_weights * gate_weights.clamp_min(1e-8).log()).sum(dim=-1).mean()
+        route_entropy = route_entropy / math.log(max(self.num_control_experts, 2))
+        routing_loss = balance_loss + self.route_entropy_weight * route_entropy
+        return action_scores, routing_loss
 
     def forward(self, target, auxiliary, residual, target_freq=None, auxiliary_freq=None, direction=0):
         target_summary = self.pool(target).flatten(1)
@@ -247,10 +257,10 @@ class TUM(nn.Module):
             descriptor_parts.extend([target_freq, auxiliary_freq])
 
         hidden = self.projections[direction](torch.cat(descriptor_parts, dim=-1))
-        action_scores, balance_loss = self._soft_expert_scores(hidden, direction)
+        action_scores, routing_loss = self._soft_expert_scores(hidden, direction)
         if direction == 0 or self.loss is None:
-            self.loss = balance_loss.new_zeros(())
-        self.loss = self.loss + balance_loss
+            self.loss = routing_loss.new_zeros(())
+        self.loss = self.loss + routing_loss
         # The no-op action has a fixed zero score; the expected action stays differentiable.
         action_scores = torch.cat([action_scores.new_zeros(action_scores.size(0), 1), action_scores], dim=-1)
         action_weights = self.action_softmax(action_scores)

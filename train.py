@@ -559,8 +559,8 @@ def main(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    # 上轮实验后缀为 RUM_TUM_FreqSoft。
-    parser.add_argument('--model_name', default='DualMoEEncoder_MoECrossFusionDecoder_4_1_RUM_TUM_Grad8', help='')
+    # TUMEntropy adds per-image confident routing with batch-level expert balance.
+    parser.add_argument('--model_name', default='DualMoEEncoder_MoECrossFusionDecoder_4_1_RUM_TUM_Grad8_TUMEntropy', help='')
 
     parser.add_argument('--epochs', type=int, default=30)
 
