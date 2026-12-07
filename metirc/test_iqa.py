@@ -205,8 +205,8 @@ if __name__ == '__main__':
     # method = test_folder.split("/")[-1]
 
     # 2.自己方法
-    test_folder = '/nas/lailihao103/projects/AdaFusion4/experiments/test/20261111-071120_DualMoEEncoder_MoECrossFusionDecoder_4_1_RUM_TUM_FreqSoft'
-    method = "Ours/DualMoEEncoder_MoECrossFusionDecoder_4_1_RUM_TUM_FreqSoft"
+    test_folder = '/nas/lailihao103/projects/AdaFusion4/experiments/test/20261201-163434_DualMoEEncoder_MoECrossFusionDecoder_4_1_RUM_TUM_Grad8'
+    method = "Ours/DualMoEEncoder_MoECrossFusionDecoder_4_1_RUM_TUM_Grad8"
 
     # 想计算的指标列表
     metrics = ['niqe', 'brisque', 'musiq', 'clipiqa+', 'tres', 'piqe']
@@ -216,4 +216,4 @@ if __name__ == '__main__':
     for degradation_type in choose_degradation_types:
         img_folder=os.path.join(test_folder,degradation_type)
         output_csv = os.path.join("/nas/lailihao103/projects/AdaFusion4/metirc/iqa/", method, img_folder.split('/')[-1] + '.csv')
-        compute_metrics_on_folder(img_folder, metrics, output_csv=output_csv,device=torch.device('cuda:1' if torch.cuda.is_available() else 'cpu'))
+        compute_metrics_on_folder(img_folder, metrics, output_csv=output_csv,device=torch.device('cuda:2' if torch.cuda.is_available() else 'cpu'))

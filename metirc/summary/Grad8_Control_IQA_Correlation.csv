@@ -1,0 +1,25 @@
+family,direction,metric,n_sampled_images,datasets,within_dataset_spearman_rho,interpretation
+RUM,IR<-VI,brisque,650,19,0.04980593796649528,exploratory association; per-dataset ranks centered before pooling
+RUM,IR<-VI,clipiqa+,650,19,0.08622988887045946,exploratory association; per-dataset ranks centered before pooling
+RUM,IR<-VI,musiq,650,19,-0.0339094377176978,exploratory association; per-dataset ranks centered before pooling
+RUM,IR<-VI,niqe,650,19,0.019910432907613202,exploratory association; per-dataset ranks centered before pooling
+RUM,IR<-VI,piqe,650,19,-0.02077293083430088,exploratory association; per-dataset ranks centered before pooling
+RUM,IR<-VI,tres,650,19,0.07471222424946095,exploratory association; per-dataset ranks centered before pooling
+RUM,VI<-IR,brisque,650,19,-0.0875170011610549,exploratory association; per-dataset ranks centered before pooling
+RUM,VI<-IR,clipiqa+,650,19,0.030154254436888375,exploratory association; per-dataset ranks centered before pooling
+RUM,VI<-IR,musiq,650,19,-0.1450655166694311,exploratory association; per-dataset ranks centered before pooling
+RUM,VI<-IR,niqe,650,19,-0.06251783048598442,exploratory association; per-dataset ranks centered before pooling
+RUM,VI<-IR,piqe,650,19,0.1025377342842926,exploratory association; per-dataset ranks centered before pooling
+RUM,VI<-IR,tres,650,19,-0.22051418145629462,exploratory association; per-dataset ranks centered before pooling
+TUM,IR<-VI,brisque,650,19,-0.06458782551003484,exploratory association; per-dataset ranks centered before pooling
+TUM,IR<-VI,clipiqa+,650,19,-0.054622657157074136,exploratory association; per-dataset ranks centered before pooling
+TUM,IR<-VI,musiq,650,19,-0.15622491292088242,exploratory association; per-dataset ranks centered before pooling
+TUM,IR<-VI,niqe,650,19,0.06303532924199702,exploratory association; per-dataset ranks centered before pooling
+TUM,IR<-VI,piqe,650,19,0.004916238182119755,exploratory association; per-dataset ranks centered before pooling
+TUM,IR<-VI,tres,650,19,-0.20751036656161886,exploratory association; per-dataset ranks centered before pooling
+TUM,VI<-IR,brisque,650,19,0.06555647702769946,exploratory association; per-dataset ranks centered before pooling
+TUM,VI<-IR,clipiqa+,650,19,-0.019339857356112128,exploratory association; per-dataset ranks centered before pooling
+TUM,VI<-IR,musiq,650,19,0.019764471720019904,exploratory association; per-dataset ranks centered before pooling
+TUM,VI<-IR,niqe,650,19,0.1555481837784044,exploratory association; per-dataset ranks centered before pooling
+TUM,VI<-IR,piqe,650,19,0.134715541549179,exploratory association; per-dataset ranks centered before pooling
+TUM,VI<-IR,tres,650,19,-0.020520816055730636,exploratory association; per-dataset ranks centered before pooling
