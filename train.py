@@ -571,7 +571,7 @@ if __name__ == '__main__':
     # Version 1: FreqSoft; Version 2: Grad8. These are historical experiments.
     # Version 3 adds confident-routing loss; Version 4 adds a spatial action map.
     parser.add_argument('--experiment_version', choices=['version3_loss', 'version4_module'],
-                        default='version3_loss')
+                        default='version4_module')
     parser.add_argument('--model_name', default=None, help='')
 
     parser.add_argument('--epochs', type=int, default=30)
