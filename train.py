@@ -45,6 +45,8 @@ def main(args):
     version_suffix = {
         "version3_loss": "V3_RoutingConfidenceLoss",
         "version4_module": "V4_SpatialActionMap",
+        "version5_route_prior": "V5_MoERoutePrior",
+        "version6_spatial_moe": "V6_FreqAwareSpatialMoE",
     }[args.experiment_version]
     if args.model_name is None:
         args.model_name = f"DualMoEEncoder_MoECrossFusionDecoder_4_1_RUM_TUM_{version_suffix}"
@@ -570,7 +572,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     # Version 1: FreqSoft; Version 2: Grad8. These are historical experiments.
     # Version 3 adds confident-routing loss; Version 4 adds a spatial action map.
-    parser.add_argument('--experiment_version', choices=['version3_loss', 'version4_module'],
+    # Version 5 conditions TUM on decoder MoE routes; Version 6 adds local frequency-aware action experts.
+    parser.add_argument('--experiment_version', choices=[
+        'version3_loss', 'version4_module', 'version5_route_prior', 'version6_spatial_moe'
+    ],
                         default='version4_module')
     parser.add_argument('--model_name', default=None, help='')
 

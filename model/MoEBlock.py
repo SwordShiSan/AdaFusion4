@@ -153,6 +153,7 @@ class TUM(nn.Module):
     def __init__(self, dim, freq_dim=0, hidden_dim=64, num_control_experts=4):
         super().__init__()
         self.dim = dim
+        self.hidden_dim = hidden_dim
         self.experiment_version = "version3_loss"
         self.freq_dim = freq_dim
         self.pool = nn.AdaptiveAvgPool2d(1)
@@ -166,6 +167,10 @@ class TUM(nn.Module):
         self.loss = None
         self.spatial_pool = nn.AdaptiveAvgPool2d((4, 4))
         self.spatial_action_head = None
+        self.moe_prior_projections = None
+        self.spatial_route_projections = None
+        self.spatial_route_gates = None
+        self.spatial_route_experts = None
         self.register_buffer("actions", torch.tensor([0.0, 0.25, 0.5, 0.75, 1.0]))
         self.action_softmax = nn.Softmax(dim=-1)
         # 旧版使用 4×4 频谱，新版沿水平、垂直方向各提取 4 个结构统计量。
@@ -188,12 +193,40 @@ class TUM(nn.Module):
         self.experiment_version = version
         self.route_entropy_weight = 1.0 if version == "version3_loss" else 0.0
 
-        # Version 4: predict a small spatial action map, initialized to
-        # the global TUM decision so training starts close to the prior model.
-        if version == "version4_module" and self.spatial_action_head is None:
+        # Versions 4 and 5 retain the global action map; Version 5 adds a
+        # zero-initialized projection for the decoder MoE route prior.
+        if version in {"version4_module", "version5_route_prior"} and self.spatial_action_head is None:
             self.spatial_action_head = nn.Conv2d(self.dim * 2, 5, kernel_size=1)
             nn.init.zeros_(self.spatial_action_head.weight)
             nn.init.zeros_(self.spatial_action_head.bias)
+
+        if version == "version5_route_prior" and self.moe_prior_projections is None:
+            self.moe_prior_projections = nn.ModuleList([
+                nn.Linear(self.num_control_experts, self.hidden_dim, bias=False) for _ in range(2)
+            ])
+            for projection in self.moe_prior_projections:
+                nn.init.zeros_(projection.weight)
+
+        # Version 6 routes each 4x4 location over small action-correction
+        # experts. Zero-initialized experts initially preserve Version 4's map.
+        if version == "version6_spatial_moe" and self.spatial_route_projections is None:
+            local_dim = self.dim * 3 + 6 + self.freq_dim * 2
+            self.spatial_route_projections = nn.ModuleList([
+                nn.Sequential(nn.Conv2d(local_dim, self.hidden_dim, kernel_size=1), nn.GELU())
+                for _ in range(2)
+            ])
+            self.spatial_route_gates = nn.ModuleList([
+                nn.Conv2d(self.hidden_dim, self.num_control_experts, kernel_size=1) for _ in range(2)
+            ])
+            self.spatial_route_experts = nn.ModuleList([
+                nn.ModuleList([
+                    nn.Conv2d(self.hidden_dim, 4, kernel_size=1) for _ in range(self.num_control_experts)
+                ]) for _ in range(2)
+            ])
+            for direction_experts in self.spatial_route_experts:
+                for expert in direction_experts:
+                    nn.init.zeros_(expert.weight)
+                    nn.init.zeros_(expert.bias)
 
     def _initialize_action_scores(self):
         # Begin near the original full residual addition.
@@ -253,7 +286,37 @@ class TUM(nn.Module):
         routing_loss = balance_loss + self.route_entropy_weight * route_entropy
         return action_scores, routing_loss
 
-    def forward(self, target, auxiliary, residual, target_freq=None, auxiliary_freq=None, direction=0):
+    def _local_frequency_summary(self, feature):
+        horizontal = feature.diff(dim=-1).abs().mean(dim=1, keepdim=True)
+        vertical = feature.diff(dim=-2).abs().mean(dim=1, keepdim=True)
+        horizontal = F.pad(horizontal, (0, 1, 0, 0))
+        vertical = F.pad(vertical, (0, 0, 0, 1))
+        return self.spatial_pool(torch.cat([horizontal, vertical], dim=1))
+
+    def _spatial_expert_delta(self, target, auxiliary, residual, target_freq, auxiliary_freq, direction):
+        local_parts = [
+            self.spatial_pool(target),
+            self.spatial_pool(auxiliary),
+            self.spatial_pool(residual),
+            self._local_frequency_summary(target),
+            self._local_frequency_summary(auxiliary),
+            self._local_frequency_summary(residual),
+        ]
+        if self.freq_dim:
+            for frequency in (target_freq, auxiliary_freq):
+                if frequency is None:
+                    frequency = target.new_zeros(target.size(0), self.freq_dim)
+                local_parts.append(frequency[:, :, None, None].expand(-1, -1, 4, 4))
+
+        local_hidden = self.spatial_route_projections[direction](torch.cat(local_parts, dim=1))
+        local_gates = torch.softmax(self.spatial_route_gates[direction](local_hidden).float(), dim=1)
+        expert_deltas = torch.stack(
+            [expert(local_hidden) for expert in self.spatial_route_experts[direction]], dim=1
+        )
+        return (expert_deltas * local_gates.unsqueeze(2).to(expert_deltas.dtype)).sum(dim=1)
+
+    def forward(self, target, auxiliary, residual, target_freq=None, auxiliary_freq=None,
+                direction=0, route_prior=None):
         target_summary = self.pool(target).flatten(1)
         auxiliary_summary = self.pool(auxiliary).flatten(1)
         residual_summary = self.pool(residual).flatten(1)
@@ -272,17 +335,29 @@ class TUM(nn.Module):
             descriptor_parts.extend([target_freq, auxiliary_freq])
 
         hidden = self.projections[direction](torch.cat(descriptor_parts, dim=-1))
+        if self.experiment_version == "version5_route_prior" and route_prior is not None:
+            hidden = hidden + self.moe_prior_projections[direction](route_prior.to(hidden.dtype))
         action_scores, routing_loss = self._soft_expert_scores(hidden, direction)
         if direction == 0 or self.loss is None:
             self.loss = routing_loss.new_zeros(())
         self.loss = self.loss + routing_loss
         # The no-op action has a fixed zero score; the expected action stays differentiable.
         action_scores = torch.cat([action_scores.new_zeros(action_scores.size(0), 1), action_scores], dim=-1)
-        if self.experiment_version == "version4_module":
+        if self.experiment_version in {"version4_module", "version5_route_prior"}:
             local_features = self.spatial_pool(torch.cat([target, residual], dim=1))
             local_scores = self.spatial_action_head(local_features)
             action_weights = torch.softmax(
                 (action_scores[:, :, None, None] + local_scores).float(), dim=1
+            ).to(residual.dtype)
+            beta_low = (action_weights * self.actions.to(action_weights).view(1, 5, 1, 1)).sum(dim=1, keepdim=True)
+            beta = F.interpolate(beta_low, size=residual.shape[-2:], mode="bilinear", align_corners=False)
+        elif self.experiment_version == "version6_spatial_moe":
+            local_delta = self._spatial_expert_delta(
+                target, auxiliary, residual, target_freq, auxiliary_freq, direction
+            )
+            local_delta = torch.cat([local_delta.new_zeros(local_delta.size(0), 1, 4, 4), local_delta], dim=1)
+            action_weights = torch.softmax(
+                (action_scores[:, :, None, None] + local_delta).float(), dim=1
             ).to(residual.dtype)
             beta_low = (action_weights * self.actions.to(action_weights).view(1, 5, 1, 1)).sum(dim=1, keepdim=True)
             beta = F.interpolate(beta_low, size=residual.shape[-2:], mode="bilinear", align_corners=False)
@@ -812,14 +887,34 @@ class MoECrossFusionModule(nn.Module):
         # cross attention restoration modulation and fusion
         # 跨模态的引导恢复和融合
         # x充当q,y充当kv,x+x_y;x_y视为对方模态信息的恢复引导,相加视为融合
-        residual_xy = self.cross_attention_x_y(self.norms_cross[0](x), self.norms_cross[1](shortcut_y), x_freq_emb)
-        beta_xy = self.tum(x, shortcut_y, residual_xy, x_freq_emb, y_freq_emb, direction=0)
+        if self.tum.experiment_version == "version5_route_prior":
+            residual_xy, route_prior_xy = self.cross_attention_x_y(
+                self.norms_cross[0](x), self.norms_cross[1](shortcut_y),
+                x_freq_emb, return_route_prior=True
+            )
+        else:
+            residual_xy = self.cross_attention_x_y(
+                self.norms_cross[0](x), self.norms_cross[1](shortcut_y), x_freq_emb
+            )
+            route_prior_xy = None
+        beta_xy = self.tum(x, shortcut_y, residual_xy, x_freq_emb, y_freq_emb,
+                           direction=0, route_prior=route_prior_xy)
         # x = x + residual_xy  # 原始残差写法
         beta_xy = beta_xy.view(-1, 1, 1, 1) if beta_xy.ndim == 2 else beta_xy
         x = x + beta_xy * residual_xy
 
-        residual_yx = self.cross_attention_y_x(self.norms_cross[1](y), self.norms_cross[0](shortcut_x), y_freq_emb)
-        beta_yx = self.tum(y, shortcut_x, residual_yx, y_freq_emb, x_freq_emb, direction=1)
+        if self.tum.experiment_version == "version5_route_prior":
+            residual_yx, route_prior_yx = self.cross_attention_y_x(
+                self.norms_cross[1](y), self.norms_cross[0](shortcut_x),
+                y_freq_emb, return_route_prior=True
+            )
+        else:
+            residual_yx = self.cross_attention_y_x(
+                self.norms_cross[1](y), self.norms_cross[0](shortcut_x), y_freq_emb
+            )
+            route_prior_yx = None
+        beta_yx = self.tum(y, shortcut_x, residual_yx, y_freq_emb, x_freq_emb,
+                           direction=1, route_prior=route_prior_yx)
         # y = y + residual_yx  # 原始残差写法
         beta_yx = beta_yx.view(-1, 1, 1, 1) if beta_yx.ndim == 2 else beta_yx
         y = y + beta_yx * residual_yx
@@ -890,17 +985,27 @@ class MoECrossAttention(nn.Module):
             with_complexity=with_complexity, complexity_scale=complexity_scale
         )
 
-    def forward(self, x, y, x_freq_emb=None):
+    def forward(self, x, y, x_freq_emb=None, return_route_prior=False):
         # x作为MoE query,y作为kv,freq_emb=x;
         y = self.proj[0](y)
         x = self.proj[1](x)
 
         y = self.shared(y)  # kv
+        route_prior = None
+        if return_route_prior:
+            # Clean dense preference used as a TUM cue; base noisy Top-k routing is unchanged.
+            with torch.no_grad():
+                route_logits = self.adapter.routing.gate(x)
+                if x_freq_emb is not None:
+                    route_logits = route_logits + self.adapter.routing.freq_gate(x_freq_emb)
+                route_prior = torch.softmax(route_logits.float(), dim=-1).to(x.dtype)
         x = self.adapter(x, x_freq_emb, y)  # q
 
         x_y = self.mixer(x, y)  # cross att
         self.loss = self.adapter.loss
 
+        if return_route_prior:
+            return x_y, route_prior
         return x_y
 
 
